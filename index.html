@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Simple Social</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+        body { background: #000; color: #fff; font-size: 16px; padding: 16px; padding-bottom: 70px; }
+        .page { display: none; }
+        .page.active { display: block; }
+        input, button, textarea { width: 100%; padding: 12px; margin: 6px 0; border-radius: 8px; border: none; }
+        input, textarea { background: #222; color: #fff; }
+        button { background: #ff0050; color: #fff; font-size: 16px; cursor: pointer; }
+        .post { background: #1a1a2e; padding: 12px; border-radius: 12px; margin-bottom: 12px; }
+        .post .name { color: #ff0050; font-weight: bold; }
+        .post img, .post video { max-width: 100%; border-radius: 8px; margin-top: 8px; max-height: 300px; }
+        .nav { display: flex; justify-content: space-around; background: #1a1a2e; padding: 10px 0; position: fixed; bottom: 0; left: 0; right: 0; }
+        .nav span { color: #888; cursor: pointer; font-size: 18px; }
+        .nav .active { color: #ff0050; }
+        .switch { color: #888; text-align: center; cursor: pointer; margin-top: 10px; }
+        .file-btn { background: #333; color: #fff; padding: 10px; border-radius: 8px; text-align: center; cursor: pointer; margin: 6px 0; }
+    </style>
+</head>
+<body>
+
+    <!-- Auth Page -->
+    <div id="authPage" class="page active">
+        <h2 style="text-align:center; margin-bottom:20px;">Welcome</h2>
+        <input type="text" id="username" placeholder="Username">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="login()">Login</button>
+        <button onclick="register()" style="background:#333;">Register</button>
+        <div class="switch" onclick="switchMode()" id="switchBtn">Don't have an account? Register</div>
+    </div>
+
+    <!-- Home Page -->
+    <div id="homePage" class="page">
+        <h2>Home</h2>
+        <div id="postsContainer"></div>
+    </div>
+
+    <!-- Add Post Page -->
+    <div id="addPage" class="page">
+        <h2>Create Post</h2>
+        <input type="text" id="postUser" placeholder="Your username" style="margin-bottom:8px;">
+        <textarea id="postText" placeholder="What's on your mind?" style="min-height:80px;"></textarea>
+        <div class="file-btn" onclick="document.getElementById('mediaInput').click();">📁 Select Image/Video</div>
+        <input type="file" id="mediaInput" accept="image/*,video/*" style="display:none;" onchange="previewMedia(event)">
+        <div id="mediaPreview" style="margin:8px 0;"></div>
+        <button onclick="addPost()">Post</button>
+    </div>
+
+    <!-- Profile Page -->
+    <div id="profilePage" class="page">
+        <h2 id="profileName">User</h2>
+        <div id="userPosts"></div>
+        <button onclick="logout()" style="background:#333; margin-top:20px;">Logout</button>
+    </div>
+
+    <!-- Bottom Nav -->
+    <div class="nav" id="mainNav" style="display:none;">
+        <span class="active" onclick="showPage('homePage')">🏠 Home</span>
+        <span onclick="showPage('addPage')">➕ Add</span>
+        <span onclick="showPage('profilePage')">👤 Profile</span>
+    </div>
+
+    <script>
+        var users = JSON.parse(localStorage.getItem('users')) || {};
+        var posts = JSON.parse(localStorage.getItem('posts')) || [];
+        var currentUser = localStorage.getItem('currentUser') || null;
+        var isLogin = true;
+        var mediaData = null;
+        var mediaType = null;
+
+        function saveUsers() { localStorage.setItem('users', JSON.stringify(users)); }
+        function savePosts() { localStorage.setItem('posts', JSON.stringify(posts)); }
+
+        function switchMode() {
+            isLogin = !isLogin;
+            document.getElementById('switchBtn').innerHTML = isLogin ? "Don't have an account? Register" : "Already have an account? Login";
+        }
+
+        function login() {
+            var u = document.getElementById('username').value.trim();
+            var p = document.getElementById('password').value.trim();
+            if (users[u] && users[u].password === p) {
+                currentUser = u;
+                localStorage.setItem('currentUser', u);
+                updateUI();
+            } else {
+                alert('Invalid username or password');
+            }
+        }
+
+        function register() {
+            var u = document.getElementById('username').value.trim();
+            var p = document.getElementById('password').value.trim();
+            if (!u || !p) return alert('Fill all fields');
+            if (users[u]) return alert('User already exists');
+            users[u] = { password: p };
+            saveUsers();
+            currentUser = u;
+            localStorage.setItem('currentUser', u);
+            updateUI();
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('currentUser');
+            updateUI();
+        }
+
+        function previewMedia(e) {
+            var file = e.target.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function(event) {
+                mediaData = event.target.result;
+                mediaType = file.type.startsWith('video/') ? 'video' : 'image';
+                var preview = document.getElementById('mediaPreview');
+                if (mediaType === 'image') {
+                    preview.innerHTML = '<img src="' + mediaData + '" style="max-width:100%; max-height:200px; border-radius:8px;">';
+                } else {
+                    preview.innerHTML = '<video src="' + mediaData + '" controls style="max-width:100%; max-height:200px; border-radius:8px;"></video>';
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function addPost() {
+            var text = document.getElementById('postText').value.trim();
+            var username = document.getElementById('postUser').value.trim() || currentUser || 'Anonymous';
+            if (!text && !mediaData) return alert('Write something or add media');
+            var post = { username: username, text: text || '📷' };
+            if (mediaData) {
+                post.media = mediaData;
+                post.mediaType = mediaType;
+            }
+            posts.push(post);
+            savePosts();
+            document.getElementById('postText').value = '';
+            document.getElementById('postUser').value = '';
+            document.getElementById('mediaPreview').innerHTML = '';
+            mediaData = null;
+            mediaType = null;
+            document.getElementById('mediaInput').value = '';
+            renderPosts();
+            showPage('homePage');
+        }
+
+        function renderPosts() {
+            var container = document.getElementById('postsContainer');
+            container.innerHTML = '';
+            if (!posts.length) {
+                container.innerHTML = '<p style="color:#888; text-align:center;">No posts yet.</p>';
+                return;
+            }
+            for (var i = posts.length - 1; i >= 0; i--) {
+                var p = posts[i];
+                var div = document.createElement('div');
+                div.className = 'post';
+                var mediaHTML = '';
+                if (p.media) {
+                    if (p.mediaType === 'image') {
+                        mediaHTML = '<img src="' + p.media + '">';
+                    } else if (p.mediaType === 'video') {
+                        mediaHTML = '<video src="' + p.media + '" controls></video>';
+                    } else {
+                        mediaHTML = '<img src="' + p.media + '">';
+                    }
+                }
+                div.innerHTML = '<div class="name">' + p.username + '</div><div>' + p.text + '</div>' + mediaHTML;
+                container.appendChild(div);
+            }
+        }
+
+        function renderUserPosts() {
+            var container = document.getElementById('userPosts');
+            container.innerHTML = '';
+            var userPosts = posts.filter(function(p) { return p.username === currentUser; });
+            if (!userPosts.length) {
+                container.innerHTML = '<p style="color:#888; text-align:center;">No posts yet.</p>';
+                return;
+            }
+            for (var i = userPosts.length - 1; i >= 0; i--) {
+                var p = userPosts[i];
+                var div = document.createElement('div');
+                div.className = 'post';
+                var mediaHTML = '';
+                if (p.media) {
+                    if (p.mediaType === 'image') {
+                        mediaHTML = '<img src="' + p.media + '">';
+                    } else if (p.mediaType === 'video') {
+                        mediaHTML = '<video src="' + p.media + '" controls></video>';
+                    } else {
+                        mediaHTML = '<img src="' + p.media + '">';
+                    }
+                }
+                div.innerHTML = '<div>' + p.text + '</div>' + mediaHTML;
+                container.appendChild(div);
+            }
+        }
+
+        function showPage(id) {
+            var pages = document.getElementsByClassName('page');
+            for (var i = 0; i < pages.length; i++) {
+                pages[i].classList.remove('active');
+            }
+            document.getElementById(id).classList.add('active');
+            var navItems = document.querySelectorAll('.nav span');
+            for (var i = 0; i < navItems.length; i++) {
+                navItems[i].classList.remove('active');
+            }
+            if (id === 'homePage') {
+                document.querySelector('.nav span:first-child').classList.add('active');
+                renderPosts();
+            } else if (id === 'profilePage') {
+                document.querySelector('.nav span:last-child').classList.add('active');
+                renderUserPosts();
+            }
+        }
+
+        function updateUI() {
+            if (currentUser && users[currentUser]) {
+                document.getElementById('authPage').classList.remove('active');
+                document.getElementById('mainNav').style.display = 'flex';
+                document.getElementById('profileName').innerHTML = currentUser;
+                showPage('homePage');
+            } else {
+                document.getElementById('authPage').classList.add('active');
+                document.getElementById('mainNav').style.display = 'none';
+            }
+        }
+
+        updateUI();
+    </script>
+</body>
+          </html>
